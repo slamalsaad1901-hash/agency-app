@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>إدارة الوكالة</title>
-  <link rel="manifest" href="manifest.webmanifest">
+<link rel="manifest" href="manifest.webmanifest">
 <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
 :root{--bg:#FFFFFF;--card:#F8F9FA;--ink:#1B1610;--mute:#7C6A50;--line:#E2E8F0;--acc:#2F7BE5;--btn:#2F7BE5;--btnfg:#FFFFFF;--thbg:#EBF3FF;--bad:#B93A2B;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
@@ -102,6 +102,9 @@ input[type=number]::-webkit-outer-spin-button,input[type=number]::-webkit-inner-
 .big{display:flex;align-items:center;gap:14px;width:100%;padding:18px 16px;border:0;border-radius:16px;font-size:20px;font-weight:700;margin-bottom:12px;text-align:right}
 .big.r{background:#F5A524;color:#1B1610}.big.w{background:#2F7BE5;color:#fff}
 .lg{position:fixed;inset:0;z-index:50;background:#FFFFFF;display:flex;align-items:center;justify-content:center;padding:20px}.lgb{width:100%;max-width:360px}
+.thumb-box{display:flex;gap:8px;margin-top:8px}
+.thumb-item{flex:1;text-align:center;background:#F8F9FA;border:1px solid var(--line);border-radius:6px;padding:4px;font-size:11px;color:var(--mute)}
+.thumb-item img{width:100%;max-height:70px;object-fit:cover;border-radius:4px;display:block}
 </style>
 </head>
 <body>
@@ -158,16 +161,17 @@ input[type=number]::-webkit-outer-spin-button,input[type=number]::-webkit-inner-
 <div class="acts" style="margin:0 0 10px"><button id="eb" type="button">تعديل البيانات</button><button id="db" class="bad" type="button">حذف المواطن</button></div>
 <div class="ef" id="ef" hidden><label for="en">الاسم</label><input id="en"><div class="two"><div><label for="ec">رقم البطاقة</label><input id="ec" inputmode="numeric"></div><div><label for="ek">عدد الأفراد</label><input id="ek" type="number" min="1" inputmode="numeric"></div></div><div class="acts"><button class="main" id="es" type="button">حفظ التعديل</button><button id="ex" type="button">إلغاء</button></div><div id="em" style="color:var(--bad);margin-top:6px"></div></div>
 
-<!-- قسم إداراة الهويات المخفي الذي يفتح عند الضغط على أي فرد -->
+<!-- قسم إدارة الهويات المخفي الذي يفتح عند الضغط على أي فرد -->
 <div id="idssec" class="ef" hidden>
   <h3>إدارة هويات أفراد العائلة</h3>
   <p style="color:var(--mute);font-size:14px">اضغط على كاميرا الوجه أو الظهر لتفعيل الالتقاط التلقائي الدقيق للفرد المحدد:</p>
   <div id="idsList"></div>
+  <div id="idsMsg" role="alert" style="margin-top:8px;font-size:14px;font-weight:bold"></div>
   <button class="main" id="saveIds" type="button" style="margin-top:10px;width:100%">حفظ الهويات</button>
   <button id="closeIds" type="button" style="margin-top:6px;width:100%">إغلاق قسم الهويات</button>
 </div>
 
-<!-- واجهة الكاميرا الذكية (بدون رسائل حالة وبدون زر التقاط يدوي) -->
+<!-- واجهة الكاميرا الذكية -->
 <div id="camModal" class="lg" hidden style="background:rgba(0,0,0,0.85);flex-direction:column;z-index:100">
   <div style="position:relative;width:100%;max-width:400px;background:#000;border-radius:12px;overflow:hidden;text-align:center">
     <div id="camView" style="position:relative;width:100%;aspect-ratio:4/3;background:#000;overflow:hidden">
@@ -244,7 +248,7 @@ window._fbr({auth,db,signIn:(e,p)=>signInWithEmailAndPassword(auth,e,p),onAuth:c
 <div class="lg" id="lg"><div class="lgb"><h2>تسجيل دخول الوكيل</h2><input id="le" type="email" autocomplete="username" placeholder="البريد الإلكتروني" style="margin-bottom:8px"><input id="lp" type="password" autocomplete="current-password" placeholder="كلمة المرور"><button class="main" id="lgo" type="button" style="width:100%;margin-top:10px">دخول</button><div id="lm" style="color:var(--bad);margin-top:8px"></div></div></div>
 <script>
 (function(){
-var KEY="citizens-v1",data=[],editing=null;
+var KEY="citizens-v1",data=[],editing=null,lastStorageError="";
 var $=function(i){return document.getElementById(i)};
 var LEG=2026,YEAR=new Date().getFullYear();
 try{var y0=parseInt(localStorage.getItem("year-sel"),10);if(y0>=2020&&y0<=2100)YEAR=y0}catch(e){}
@@ -252,8 +256,22 @@ function T(x){return (x.ys&&x.ys[YEAR])||null}
 function mig(x){if(Array.isArray(x.t)){x.ys=x.ys||{};if(!x.ys[LEG])x.ys[LEG]=x.t;delete x.t}return x}
 function sk(m){return YEAR===LEG?String(m):YEAR+"-"+m}
 function load(){try{var r=localStorage.getItem(KEY);data=r?JSON.parse(r):[]}catch(e){data=[]}if(!Array.isArray(data))data=[];data=data.map(mig)}
-function store(){try{localStorage.setItem(KEY,JSON.stringify(data));push();return true}catch(e){$("msg").textContent="تعذر الحفظ في هذا المتصفح. خذ نسخة احتياطية.";return false}}
+function store(){
+  lastStorageError="";
+  try{
+    localStorage.setItem(KEY,JSON.stringify(data));
+    push();
+    return true;
+  }catch(e){
+    lastStorageError=(e&&(e.name==="QuotaExceededError"||e.code===22))
+      ?"امتلت سعة تخزين المتصفح بسبب كثرة الصور. يرجى تقليل الصور أو حذف عائلة غير مستخدمة."
+      :"تعذر الحفظ في هذا المتصفح. خذ نسخة احتياطية.";
+    if($("msg"))$("msg").textContent=lastStorageError;
+    return false;
+  }
+}
 function norm(s){return String(s).replace(/[٠-٩]/g,function(d){return "٠١٢٣٤٥٦٧٨٩".indexOf(d)}).trim()}
+function escHtml(s){return String(s||"").replace(/&/g,"&amp;").replace(/"/g,"&quot;").replace(/</g,"&lt;").replace(/>/g,"&gt;")}
 
 var searchTimer = null;
 function render(){
@@ -302,7 +320,7 @@ $("imp").onclick=function(){
 };
 var MN=["الأول","الثاني","الثالث","الرابع","الخامس","السادس","السابع","الثامن","التاسع","العاشر","الحادي عشر","الثاني عشر"],HD=["طحين","زيت","سكر","معجون","رز","بقوليات"],HDR=HD,HDW=["حليب","طحين","سكر","شاي","زيت"],cur=null,currentModalPerson=null;
 function mk(t,c,x){var e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e}
-function show(id,f){from=f||"home";$("ef").hidden=true;$("idssec").hidden=true;$("db").dataset.s="";$("db").textContent="حذف المواطن";
+function show(id,f){from=f||"home";$("ef").hidden=true;$("idssec").hidden=true;$("idsMsg").textContent="";$("db").dataset.s="";$("db").textContent="حذف المواطن";
   var x=data.filter(function(y){return y.id===id})[0];if(!x)return;cur=x;
   view("det");$("dn").textContent=x.name;$("tm").textContent="";
   var di=$("di");di.innerHTML="";
@@ -343,7 +361,10 @@ function renderPersonsList(x){
       }; 
     })(p, i);
     d.appendChild(lnk);
-    d.appendChild(mk("span","",(p.front||p.back)?"تم رفع الهوية ✓":"بدون هوية"));
+    var statusText = (p.front && p.back) ? "وجه وظهر ✓" : ((p.front || p.back) ? "صورة واحدة ✓" : "بدون هوية");
+    var statusSpan = mk("span","",statusText);
+    if(p.front || p.back) statusSpan.style.color = "#2E7D32";
+    d.appendChild(statusSpan);
     box.appendChild(d);
   }
   $("di").after(box);
@@ -375,6 +396,7 @@ $("closePm").onclick = function(){ $("personModal").hidden = true; currentModalP
 $("editPersonImages").onclick = function(){
   if(!currentModalPerson) return;
   $("personModal").hidden = true;
+  $("idsMsg").textContent = "";
   $("idssec").hidden = false;
   buildIdsInputs();
   $("idssec").scrollIntoView({behavior:'smooth'});
@@ -392,6 +414,17 @@ var stabilityStartedAt = 0;
 
 function stopStabilityDetection(){if(stabilityTimer){clearInterval(stabilityTimer);stabilityTimer=null}previousFrame=null;stableSamples=0;cameraBusy=false;stabilityStartedAt=0}
 
+function updateThumbnails(wrap){
+  var tb = wrap.querySelector(".thumb-box");
+  var f = wrap.dataset.front;
+  var b = wrap.dataset.back;
+  if(!f && !b){ tb.hidden = true; return; }
+  tb.hidden = false;
+  tb.innerHTML =
+    '<div class="thumb-item">' + (f ? '<img src="'+f+'" alt="الوجه"><span>الوجه ✓</span>' : '<span>بدون وجه</span>') + '</div>' +
+    '<div class="thumb-item">' + (b ? '<img src="'+b+'" alt="الظهر"><span>الظهر ✓</span>' : '<span>بدون ظهر</span>') + '</div>';
+}
+
 function buildIdsInputs(){
   var c = $("idsList"); c.innerHTML = "";
   if(!cur.persons) cur.persons = [];
@@ -403,7 +436,7 @@ function buildIdsInputs(){
     
     var defaultName = (i === 0 && !p.name) ? cur.name : (p.name || "");
     wrap.innerHTML = '<label>اسم الفرد '+(i+1)+'</label>' +
-                     '<input type="text" class="pname-in" value="'+defaultName+'" placeholder="الاسم الكامل" style="margin-bottom:8px">' +
+                     '<input type="text" class="pname-in" value="'+escHtml(defaultName)+'" placeholder="الاسم الكامل" style="margin-bottom:8px">' +
                      '<div class="two">' +
                        '<div>' +
                          '<label style="font-size:13px">صورة الوجه</label>' +
@@ -414,16 +447,18 @@ function buildIdsInputs(){
                          '<button type="button" class="cam-trig-b" style="width:100%;margin-top:2px;font-size:13px">كاميرا الظهر</button>' +
                        '</div>' +
                      '</div>' +
+                     '<div class="thumb-box" hidden></div>' +
                      '<div class="pstatus" style="font-size:12px;color:var(--acc);margin-top:6px">'+(p.front||p.back?'مرفوع مسبقاً ✓':'')+'</div>';
     c.appendChild(wrap);
     
     wrap.dataset.front = p.front || "";
     wrap.dataset.back = p.back || "";
+    updateThumbnails(wrap);
     
-    (function(w, personIndex){
+    (function(w){
       w.querySelector(".cam-trig-f").onclick = function(){ openCamera(w, 'front'); };
       w.querySelector(".cam-trig-b").onclick = function(){ openCamera(w, 'back'); };
-    })(wrap, i);
+    })(wrap);
   }
 }
 
@@ -527,10 +562,12 @@ function captureIdentityAutomatically(){
   var canvas=$("camCanvas");
   var crop=getGuideCrop(video,$("idGuide"));
   if(!crop){cameraBusy=false;return;}
-  canvas.width=1200; canvas.height=757;
+  
+  // تحجيم وضغط ذكي لضمان وضوح الهوية مع حجم خفيف يناسب المتصفح و Firestore (حتى 15+ صورة للعائلة)
+  canvas.width=640; canvas.height=404;
   var ctx=canvas.getContext("2d");
   ctx.drawImage(video,crop.sx,crop.sy,crop.sw,crop.sh,0,0,canvas.width,canvas.height);
-  var dataUrl=canvas.toDataURL("image/jpeg",0.82);
+  var dataUrl=canvas.toDataURL("image/jpeg",0.62);
   
   var targetWrap = activeCamTarget.wrap;
   var targetType = activeCamTarget.type;
@@ -542,6 +579,8 @@ function captureIdentityAutomatically(){
     targetWrap.dataset.back=dataUrl;
     targetWrap.querySelector(".pstatus").textContent="تم التقاط ظهر الهوية تلقائياً ✓";
   }
+  updateThumbnails(targetWrap);
+  $("idsMsg").textContent="";
   
   closeCameraStream();
   $("camModal").hidden=true;
@@ -555,26 +594,57 @@ $("closeCam").onclick=function(){
 };
 
 $("saveIds").onclick = function(){
-  var items = $("idsList").children;
-  var newPersons = [];
-  [].forEach.call(items, function(wrap){
-    var name = wrap.querySelector(".pname-in").value.trim();
-    var front = wrap.dataset.front;
-    var back = wrap.dataset.back;
-    newPersons.push({name: name, front: front, back: back});
-  });
-  cur.persons = newPersons;
-  if(store()){
-    $("idssec").hidden = true;
-    show(cur.id, from);
-  }
+  if(!cur) return;
+  var btn = $("saveIds");
+  var msg = $("idsMsg");
+  btn.disabled = true;
+  btn.textContent = "جاري حفظ الهويات...";
+  msg.textContent = "";
+
+  setTimeout(function(){
+    try{
+      var items = $("idsList").children;
+      var newPersons = [];
+      [].forEach.call(items, function(wrap){
+        var nameInput = wrap.querySelector(".pname-in");
+        var name = nameInput ? nameInput.value.trim() : "";
+        var front = wrap.dataset.front || "";
+        var back = wrap.dataset.back || "";
+        newPersons.push({name: name, front: front, back: back});
+      });
+
+      var oldPersons = cur.persons || [];
+      cur.persons = newPersons;
+
+      if(store()){
+        btn.disabled = false;
+        btn.textContent = "حفظ الهويات";
+        $("idssec").hidden = true;
+        show(cur.id, from);
+        var tm = $("tm");
+        tm.style.color = "var(--acc)";
+        tm.textContent = "تم حفظ بيانات وصور هويات الأفراد بنجاح ✓";
+      } else {
+        cur.persons = oldPersons;
+        btn.disabled = false;
+        btn.textContent = "حفظ الهويات";
+        msg.style.color = "var(--bad)";
+        msg.textContent = lastStorageError || "تعذر حفظ الصور في ذاكرة المتصفح.";
+      }
+    }catch(err){
+      btn.disabled = false;
+      btn.textContent = "حفظ الهويات";
+      msg.style.color = "var(--bad)";
+      msg.textContent = "حدث خطأ غير متوقع أثناء الحفظ: " + (err && err.message ? err.message : "");
+    }
+  }, 50);
 };
 
 $("tsave").onclick=function(){
   var t=[],sum=0;
   [].forEach.call($("tb").rows,function(tr){var q=tr.querySelectorAll("input"),r=[];var L=HD.length;for(var j=0;j<6;j++)r.push(j<L&&q[j].checked?1:0);var a=Math.max(0,parseFloat(q[L+1].value)||0),f=q[L].value===""?null:Math.max(0,parseInt(q[L].value,10)||0);r.push(a);r.push(f);sum+=a;t.push(r)});
   cur.ys=cur.ys||{};cur.ys[YEAR]=t;var m=$("tm");
-  if(store()){var y=window.scrollY;show(cur.id,from);window.scrollTo(0,y);m=$("tm");m.style.color="var(--acc)";m.textContent="تم حفظ الجدول. مجموع المبالغ: "+sum}else{m.style.color="var(--bad)";m.textContent="تعذر الحفظ."}
+  if(store()){var y=window.scrollY;show(cur.id,from);window.scrollTo(0,y);m=$("tm");m.style.color="var(--acc)";m.textContent="تم حفظ الجدول. مجموع المبالغ: "+sum}else{m.style.color="var(--bad)";m.textContent=lastStorageError||"تعذر الحفظ."}
 };
 $("back").onclick=function(){cur=null;if(from==="inv")openInv();else if(from==="debt")openDebt();else{view("home","ration");render()}};
 function entOf(x){var v=x.ent,t=T(x);if(t)for(var i=11;i>=0;i--){var f=t[i]&&t[i][7];if(f!==undefined&&f!==null&&f!==""){v=f;break}}return v}
@@ -666,7 +736,6 @@ function setSec(s){if(pend){clearTimeout(pt);flush()}
   sec=s;KEY=s==="welfare"?"welfare-v1":"citizens-v1";
   data=[];cur=null;sel=null;editing=null;HD=s==="welfare"?HDW:HDR;
   
-  // تحديث الثيم ديناميكياً بناءً على القسم المختاره (أزرق للرعاية، برتقالي للتموينية)
   if(s==="welfare"){
     document.documentElement.style.setProperty('--acc', '#2F7BE5');
     document.documentElement.style.setProperty('--btn', '#2F7BE5');
@@ -717,15 +786,15 @@ async function flush(){
     var keys=await Promise.all(D.map(function(f){return keyOf(s,f.name,f.card)})),cur={};
     D.forEach(function(f,i){cur[keys[i]]=docJson(f)});
     var sy=synced[s]||(synced[s]={}),ops=computeOps(cur,sy,wipeOK);
-    for(var i=0;i<ops.length;i+=50){
+    for(var i=0;i<ops.length;i+=20){
       var b=FB.writeBatch(FB.db);
-      ops.slice(i,i+50).forEach(function(o){var r=FB.doc(FB.db,s,o[1]);if(o[0]==="set")b.set(r,JSON.parse(o[2]));else b.delete(r)});
+      ops.slice(i,i+20).forEach(function(o){var r=FB.doc(FB.db,s,o[1]);if(o[0]==="set")b.set(r,JSON.parse(o[2]));else b.delete(r)});
       await b.commit()}
     ops.forEach(function(o){if(o[0]==="set")sy[o[1]]=o[2];else delete sy[o[1]]});
     var sj=JSON.stringify(ST);
     if(stSynced[s]!==sj){await FB.setDoc(FB.doc(FB.db,"meta","stock_"+s),{sj:sj});stSynced[s]=sj}
     wipeOK=false;setSync(true)
-  }catch(e){setSync(false)}}
+  }catch(e){setSync(false,"تعذر المزامنة (تأكد من الاتصال أو حجم الصور) ⚠")}}
 async function pull(s){
   if(!FB||!FB.auth.currentUser){setSync(false,"غير مسجّل الدخول ⚠");return}
   try{
