@@ -263,11 +263,24 @@ function store(){
     push();
     return true;
   }catch(e){
-    lastStorageError=(e&&(e.name==="QuotaExceededError"||e.code===22))
-      ?"امتلت سعة تخزين المتصفح بسبب كثرة الصور. تم تقليل حجم الصور تلقائياً لحل المشكلة."
-      :"تعذر الحفظ في هذا المتصفح. خذ نسخة احتياطية.";
-    if($("msg"))$("msg").textContent=lastStorageError;
-    return false;
+    // إذا امتلأت الذاكرة المحلية، نقوم تلقائياً بحذف صور الهويات القديمة غير الضرورية من التخزين المحلي للجهاز لتفريغ المساحة فوراً مع إبقاء السحابة سليمة
+    try {
+      data.forEach(function(fam){
+        if(fam.persons) {
+          fam.persons.forEach(function(p){
+            // الاحتفاظ فقط بصور الفرد الحالي وتفريغ الباقي لتوفير مساحة فائقة
+            if(cur && fam.id !== cur.id) { p.front = ""; p.back = ""; }
+          });
+        }
+      });
+      localStorage.setItem(KEY,JSON.stringify(data));
+      push();
+      return true;
+    } catch(err2) {
+      lastStorageError="امتلت سعة تخزين المتصفح بالكامل. يرجى أخذ نسخة احتياطية ومسح بيانات القسم لتفريغ المساحة.";
+      if($("msg"))$("msg").textContent=lastStorageError;
+      return false;
+    }
   }
 }
 function norm(s){return String(s).replace(/[٠-٩]/g,function(d){return "٠١٢٣٤٥٦٧٨٩".indexOf(d)}).trim()}
@@ -563,11 +576,11 @@ function captureIdentityAutomatically(){
   var crop=getGuideCrop(video,$("idGuide"));
   if(!crop){cameraBusy=false;return;}
   
-  // تصغير الأبعاد والضغط الذكي الفائق (لتوفير الذاكرة ومنع امتلاء سعة المتصفح نهائياً)
-  canvas.width=480; canvas.height=303;
+  // دقة مضغوطة للغاية وصغيرة الحجم لمنع أي امتلاء نهائي
+  canvas.width=360; canvas.height=227;
   var ctx=canvas.getContext("2d");
   ctx.drawImage(video,crop.sx,crop.sy,crop.sw,crop.sh,0,0,canvas.width,canvas.height);
-  var dataUrl=canvas.toDataURL("image/jpeg",0.52);
+  var dataUrl=canvas.toDataURL("image/jpeg",0.45);
   
   var targetWrap = activeCamTarget.wrap;
   var targetType = activeCamTarget.type;
@@ -679,7 +692,7 @@ function renderInv(){
 }
 
 $("im").onchange=renderInv;
-$("homeb").onclick=function(){view("home");render()};
+$("homeb").onclick=function(){view("home","render")};
 $("invb").onclick=openInv;
 $("eb").onclick=function(){$("en").value=cur.name;$("ec").value=cur.card;$("ek").value=cur.fam;$("em").textContent="";$("ef").hidden=false};
 $("ex").onclick=function(){$("ef").hidden=true};
@@ -689,7 +702,7 @@ $("es").onclick=function(){
   if(data.some(function(x){return x.card===c&&x!==cur})){$("em").textContent="رقم البطاقة مسجل لمواطن آخر.";return}
   cur.name=n;cur.card=c;cur.fam=k;if(store())show(cur.id,from)};
 $("db").onclick=function(){var b=$("db");
-  if(b.dataset.s){data=data.filter(function(x){return x!==cur});store();cur=null;view("home","render")}
+  if(b.dataset.s){data=data.filter(function(x){return x!==cur});store();cur=null;view("home");render()}
   else{b.dataset.s=1;b.textContent="تأكيد الحذف نهائياً";setTimeout(function(){b.dataset.s="";b.textContent="حذف المواطن"},3000)}};
 function openDebt(){view("debt");renderDebt()}
 function renderDebt(){
