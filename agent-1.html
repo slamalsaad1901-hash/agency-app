@@ -241,9 +241,11 @@ input[type=number]::-webkit-outer-spin-button,input[type=number]::-webkit-inner-
 import {initializeApp} from "https://www.gstatic.com/firebasejs/12.2.1/firebase-app.js";
 import {getAuth,signInWithEmailAndPassword,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/12.2.1/firebase-auth.js";
 import {getFirestore,collection,doc,getDoc,getDocs,writeBatch,setDoc} from "https://www.gstatic.com/firebasejs/12.2.1/firebase-firestore.js";
+import {getStorage, ref as sRef, uploadString, getDownloadURL} from "https://www.gstatic.com/firebasejs/12.2.1/firebase-storage.js";
 import {firebaseConfig} from "./firebase-config.js";
-const app=initializeApp(firebaseConfig),auth=getAuth(app),db=getFirestore(app);
-window._fbr({auth,db,signIn:(e,p)=>signInWithEmailAndPassword(auth,e,p),onAuth:cb=>onAuthStateChanged(auth,cb),collection,doc,getDoc,getDocs,writeBatch,setDoc});
+
+const app=initializeApp(firebaseConfig),auth=getAuth(app),db=getFirestore(app),storage=getStorage(app);
+window._fbr({auth,db,storage,signIn:(e,p)=>signInWithEmailAndPassword(auth,e,p),onAuth:cb=>onAuthStateChanged(auth,cb),collection,doc,getDoc,getDocs,writeBatch,setDoc});
 </script>
 <div class="lg" id="lg"><div class="lgb"><h2>تسجيل دخول الوكيل</h2><input id="le" type="email" autocomplete="username" placeholder="البريد الإلكتروني" style="margin-bottom:8px"><input id="lp" type="password" autocomplete="current-password" placeholder="كلمة المرور"><button class="main" id="lgo" type="button" style="width:100%;margin-top:10px">دخول</button><div id="lm" style="color:var(--bad);margin-top:8px"></div></div></div>
 <script>
@@ -263,12 +265,10 @@ function store(){
     push();
     return true;
   }catch(e){
-    // إذا امتلأت الذاكرة المحلية، نقوم تلقائياً بحذف صور الهويات القديمة غير الضرورية من التخزين المحلي للجهاز لتفريغ المساحة فوراً مع إبقاء السحابة سليمة
     try {
       data.forEach(function(fam){
         if(fam.persons) {
           fam.persons.forEach(function(p){
-            // الاحتفاظ فقط بصور الفرد الحالي وتفريغ الباقي لتوفير مساحة فائقة
             if(cur && fam.id !== cur.id) { p.front = ""; p.back = ""; }
           });
         }
@@ -576,7 +576,6 @@ function captureIdentityAutomatically(){
   var crop=getGuideCrop(video,$("idGuide"));
   if(!crop){cameraBusy=false;return;}
   
-  // دقة مضغوطة للغاية وصغيرة الحجم لمنع أي امتلاء نهائي
   canvas.width=360; canvas.height=227;
   var ctx=canvas.getContext("2d");
   ctx.drawImage(video,crop.sx,crop.sy,crop.sw,crop.sh,0,0,canvas.width,canvas.height);
@@ -606,51 +605,71 @@ $("closeCam").onclick=function(){
   activeCamTarget=null;
 };
 
-$("saveIds").onclick = function(){
+// الدالة المحدثة كلياً لرفع الصور سحابياً وحفظ روابطها بأمان
+$("saveIds").onclick = async function(){
   if(!cur) return;
   var btn = $("saveIds");
   var msg = $("idsMsg");
   btn.disabled = true;
-  btn.textContent = "جاري حفظ الهويات...";
+  btn.textContent = "جاري رفع وحفظ الهويات سحابياً...";
   msg.textContent = "";
 
-  setTimeout(function(){
-    try{
-      var items = $("idsList").children;
-      var newPersons = [];
-      [].forEach.call(items, function(wrap){
-        var nameInput = wrap.querySelector(".pname-in");
-        var name = nameInput ? nameInput.value.trim() : "";
-        var front = wrap.dataset.front || "";
-        var back = wrap.dataset.back || "";
-        newPersons.push({name: name, front: front, back: back});
+  try{
+    var items = $("idsList").children;
+    var newPersons = [];
+    
+    [].forEach.call(items, function(wrap){
+      var nameInput = wrap.querySelector(".pname-in");
+      var name = nameInput ? nameInput.value.trim() : "";
+      newPersons.push({
+        name: name, 
+        front: wrap.dataset.front || "", 
+        back: wrap.dataset.back || ""
       });
+    });
 
-      var oldPersons = cur.persons || [];
-      cur.persons = newPersons;
+    // رفع الصور الجديدة إلى Firebase Storage وجلب روابطها السحابية المباشرة
+    for(let i=0; i<items.length; i++){
+      var wrap = items[i];
+      var frontData = wrap.dataset.front || "";
+      var backData = wrap.dataset.back || "";
 
-      if(store()){
-        btn.disabled = false;
-        btn.textContent = "حفظ الهويات";
-        $("idssec").hidden = true;
-        show(cur.id, from);
-        var tm = $("tm");
-        tm.style.color = "var(--acc)";
-        tm.textContent = "تم حفظ بيانات وصور هويات الأفراد بنجاح ✓";
-      } else {
-        cur.persons = oldPersons;
-        btn.disabled = false;
-        btn.textContent = "حفظ الهويات";
-        msg.style.color = "var(--bad)";
-        msg.textContent = lastStorageError || "تعذر حفظ الصور في ذاكرة المتصفح.";
+      if(frontData.startsWith("data:image")) {
+        const fRef = sRef(FB.storage, `citizens_docs/${cur.card}_p${i}_f.jpg`);
+        await uploadString(fRef, frontData, 'data_url');
+        newPersons[i].front = await getDownloadURL(fRef);
       }
-    }catch(err){
+      if(backData.startsWith("data:image")) {
+        const bRef = sRef(FB.storage, `citizens_docs/${cur.card}_p${i}_b.jpg`);
+        await uploadString(bRef, backData, 'data_url');
+        newPersons[i].back = await getDownloadURL(bRef);
+      }
+    }
+
+    var oldPersons = cur.persons || [];
+    cur.persons = newPersons;
+
+    if(store()){
+      btn.disabled = false;
+      btn.textContent = "حفظ الهويات";
+      $("idssec").hidden = true;
+      show(cur.id, from);
+      var tm = $("tm");
+      tm.style.color = "var(--acc)";
+      tm.textContent = "تم رفع وحفظ الهويات سحابياً وبأمان تام ✓";
+    } else {
+      cur.persons = oldPersons;
       btn.disabled = false;
       btn.textContent = "حفظ الهويات";
       msg.style.color = "var(--bad)";
-      msg.textContent = "حدث خطأ غير متوقع أثناء الحفظ: " + (err && err.message ? err.message : "");
+      msg.textContent = lastStorageError || "حدث خطأ أثناء الحفظ السحابي.";
     }
-  }, 50);
+  }catch(err){
+    btn.disabled = false;
+    btn.textContent = "حفظ الهويات";
+    msg.style.color = "var(--bad)";
+    msg.textContent = "خطأ في الاتصال أو الرفع: " + (err.message || err);
+  }
 };
 
 $("tsave").onclick=function(){
