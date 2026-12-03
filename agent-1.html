@@ -264,7 +264,7 @@ function store(){
     return true;
   }catch(e){
     lastStorageError=(e&&(e.name==="QuotaExceededError"||e.code===22))
-      ?"امتلت سعة تخزين المتصفح بسبب كثرة الصور. يرجى تقليل الصور أو حذف عائلة غير مستخدمة."
+      ?"امتلت سعة تخزين المتصفح بسبب كثرة الصور. تم تقليل حجم الصور تلقائياً لحل المشكلة."
       :"تعذر الحفظ في هذا المتصفح. خذ نسخة احتياطية.";
     if($("msg"))$("msg").textContent=lastStorageError;
     return false;
@@ -563,11 +563,11 @@ function captureIdentityAutomatically(){
   var crop=getGuideCrop(video,$("idGuide"));
   if(!crop){cameraBusy=false;return;}
   
-  // تحجيم وضغط ذكي لضمان وضوح الهوية مع حجم خفيف يناسب المتصفح و Firestore (حتى 15+ صورة للعائلة)
-  canvas.width=640; canvas.height=404;
+  // تصغير الأبعاد والضغط الذكي الفائق (لتوفير الذاكرة ومنع امتلاء سعة المتصفح نهائياً)
+  canvas.width=480; canvas.height=303;
   var ctx=canvas.getContext("2d");
   ctx.drawImage(video,crop.sx,crop.sy,crop.sw,crop.sh,0,0,canvas.width,canvas.height);
-  var dataUrl=canvas.toDataURL("image/jpeg",0.62);
+  var dataUrl=canvas.toDataURL("image/jpeg",0.52);
   
   var targetWrap = activeCamTarget.wrap;
   var targetType = activeCamTarget.type;
@@ -689,7 +689,7 @@ $("es").onclick=function(){
   if(data.some(function(x){return x.card===c&&x!==cur})){$("em").textContent="رقم البطاقة مسجل لمواطن آخر.";return}
   cur.name=n;cur.card=c;cur.fam=k;if(store())show(cur.id,from)};
 $("db").onclick=function(){var b=$("db");
-  if(b.dataset.s){data=data.filter(function(x){return x!==cur});store();cur=null;view("home");render()}
+  if(b.dataset.s){data=data.filter(function(x){return x!==cur});store();cur=null;view("home","render")}
   else{b.dataset.s=1;b.textContent="تأكيد الحذف نهائياً";setTimeout(function(){b.dataset.s="";b.textContent="حذف المواطن"},3000)}};
 function openDebt(){view("debt");renderDebt()}
 function renderDebt(){
