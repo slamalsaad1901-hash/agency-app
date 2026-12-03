@@ -245,7 +245,7 @@ import {getStorage, ref as sRef, uploadString, getDownloadURL} from "https://www
 import {firebaseConfig} from "./firebase-config.js";
 
 const app=initializeApp(firebaseConfig),auth=getAuth(app),db=getFirestore(app),storage=getStorage(app);
-window._fbr({auth,db,storage,signIn:(e,p)=>signInWithEmailAndPassword(auth,e,p),onAuth:cb=>onAuthStateChanged(auth,cb),collection,doc,getDoc,getDocs,writeBatch,setDoc});
+window._fbr({auth,db,storage,sRef,uploadString,getDownloadURL,signIn:(e,p)=>signInWithEmailAndPassword(auth,e,p),onAuth:cb=>onAuthStateChanged(auth,cb),collection,doc,getDoc,getDocs,writeBatch,setDoc});
 </script>
 <div class="lg" id="lg"><div class="lgb"><h2>تسجيل دخول الوكيل</h2><input id="le" type="email" autocomplete="username" placeholder="البريد الإلكتروني" style="margin-bottom:8px"><input id="lp" type="password" autocomplete="current-password" placeholder="كلمة المرور"><button class="main" id="lgo" type="button" style="width:100%;margin-top:10px">دخول</button><div id="lm" style="color:var(--bad);margin-top:8px"></div></div></div>
 <script>
@@ -258,30 +258,12 @@ function T(x){return (x.ys&&x.ys[YEAR])||null}
 function mig(x){if(Array.isArray(x.t)){x.ys=x.ys||{};if(!x.ys[LEG])x.ys[LEG]=x.t;delete x.t}return x}
 function sk(m){return YEAR===LEG?String(m):YEAR+"-"+m}
 function load(){try{var r=localStorage.getItem(KEY);data=r?JSON.parse(r):[]}catch(e){data=[]}if(!Array.isArray(data))data=[];data=data.map(mig)}
+/* التخزين المحلي مجرد نسخة مؤقتة (كاش)؛ المصدر الأساسي هو السحابة. الصور صارت روابط صغيرة فلا حاجة لمسحها */
 function store(){
   lastStorageError="";
-  try{
-    localStorage.setItem(KEY,JSON.stringify(data));
-    push();
-    return true;
-  }catch(e){
-    try {
-      data.forEach(function(fam){
-        if(fam.persons) {
-          fam.persons.forEach(function(p){
-            if(cur && fam.id !== cur.id) { p.front = ""; p.back = ""; }
-          });
-        }
-      });
-      localStorage.setItem(KEY,JSON.stringify(data));
-      push();
-      return true;
-    } catch(err2) {
-      lastStorageError="امتلت سعة تخزين المتصفح بالكامل. يرجى أخذ نسخة احتياطية ومسح بيانات القسم لتفريغ المساحة.";
-      if($("msg"))$("msg").textContent=lastStorageError;
-      return false;
-    }
-  }
+  try{localStorage.setItem(KEY,JSON.stringify(data))}catch(e){}
+  push();
+  return true;
 }
 function norm(s){return String(s).replace(/[٠-٩]/g,function(d){return "٠١٢٣٤٥٦٧٨٩".indexOf(d)}).trim()}
 function escHtml(s){return String(s||"").replace(/&/g,"&amp;").replace(/"/g,"&quot;").replace(/</g,"&lt;").replace(/>/g,"&gt;")}
@@ -434,8 +416,8 @@ function updateThumbnails(wrap){
   if(!f && !b){ tb.hidden = true; return; }
   tb.hidden = false;
   tb.innerHTML =
-    '<div class="thumb-item">' + (f ? '<img src="'+f+'" alt="الوجه"><span>الوجه ✓</span>' : '<span>بدون وجه</span>') + '</div>' +
-    '<div class="thumb-item">' + (b ? '<img src="'+b+'" alt="الظهر"><span>الظهر ✓</span>' : '<span>بدون ظهر</span>') + '</div>';
+    '<div class="thumb-item">' + (f ? '<img src="'+escHtml(f)+'" alt="الوجه"><span>الوجه ✓</span>' : '<span>بدون وجه</span>') + '</div>' +
+    '<div class="thumb-item">' + (b ? '<img src="'+escHtml(b)+'" alt="الظهر"><span>الظهر ✓</span>' : '<span>بدون ظهر</span>') + '</div>';
 }
 
 function buildIdsInputs(){
@@ -461,7 +443,7 @@ function buildIdsInputs(){
                        '</div>' +
                      '</div>' +
                      '<div class="thumb-box" hidden></div>' +
-                     '<div class="pstatus" style="font-size:12px;color:var(--acc);margin-top:6px">'+(p.front||p.back?'مرفوع مسبقاً ✓':'')+'</div>';
+                     '<div class="pstatus" style="font-size:12px;color:var(--acc);margin-top:6px">'+(p.front||p.back?'محفوظ مسبقاً ✓':'')+'</div>';
     c.appendChild(wrap);
     
     wrap.dataset.front = p.front || "";
@@ -483,7 +465,7 @@ function openCamera(wrap, type){
   if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
     return;
   }
-  navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"},width:{ideal:1280},height:{ideal:720}},audio:false}).then(function(stream){
+  navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"},width:{ideal:1920},height:{ideal:1080}},audio:false}).then(function(stream){
     videoStream=stream;
     var video=$("camVideo");
     video.srcObject=stream;
@@ -576,20 +558,21 @@ function captureIdentityAutomatically(){
   var crop=getGuideCrop(video,$("idGuide"));
   if(!crop){cameraBusy=false;return;}
   
-  canvas.width=360; canvas.height=227;
+  /* جودة أعلى لأن الصور تُرفع إلى السحابة وليست محلية */
+  canvas.width=960; canvas.height=605;
   var ctx=canvas.getContext("2d");
   ctx.drawImage(video,crop.sx,crop.sy,crop.sw,crop.sh,0,0,canvas.width,canvas.height);
-  var dataUrl=canvas.toDataURL("image/jpeg",0.45);
+  var dataUrl=canvas.toDataURL("image/jpeg",0.8);
   
   var targetWrap = activeCamTarget.wrap;
   var targetType = activeCamTarget.type;
   
   if(targetType==="front"){
     targetWrap.dataset.front=dataUrl;
-    targetWrap.querySelector(".pstatus").textContent="تم التقاط وجه الهوية تلقائياً ✓";
+    targetWrap.querySelector(".pstatus").textContent="تم التقاط وجه الهوية تلقائياً ✓ (اضغط حفظ الهويات للرفع)";
   }else{
     targetWrap.dataset.back=dataUrl;
-    targetWrap.querySelector(".pstatus").textContent="تم التقاط ظهر الهوية تلقائياً ✓";
+    targetWrap.querySelector(".pstatus").textContent="تم التقاط ظهر الهوية تلقائياً ✓ (اضغط حفظ الهويات للرفع)";
   }
   updateThumbnails(targetWrap);
   $("idsMsg").textContent="";
@@ -605,7 +588,14 @@ $("closeCam").onclick=function(){
   activeCamTarget=null;
 };
 
-// الدالة المحدثة كلياً لرفع الصور سحابياً وحفظ روابطها بأمان
+/* رفع صورة واحدة إلى Firebase Storage وإرجاع رابطها السحابي. المسار يعتمد على القسم ومعرّف العائلة (ثابت) */
+async function upImg(s,f,i,t,dataUrl){
+  var r=FB.sRef(FB.storage,"citizens_docs/"+s+"/"+f.id+"_p"+i+"_"+t+".jpg");
+  await FB.uploadString(r,dataUrl,"data_url");
+  return await FB.getDownloadURL(r);
+}
+
+/* حفظ الهويات: رفع الصور الجديدة سحابياً ثم حفظ الروابط فقط (لا تبقى صور base64 محلياً) */
 $("saveIds").onclick = async function(){
   if(!cur) return;
   var btn = $("saveIds");
@@ -615,6 +605,8 @@ $("saveIds").onclick = async function(){
   msg.textContent = "";
 
   try{
+    if(!FB || !FB.auth.currentUser) throw new Error("سجّل الدخول أولاً (لا يمكن الرفع السحابي بدون تسجيل دخول)");
+
     var items = $("idsList").children;
     var newPersons = [];
     
@@ -628,21 +620,12 @@ $("saveIds").onclick = async function(){
       });
     });
 
-    // رفع الصور الجديدة إلى Firebase Storage وجلب روابطها السحابية المباشرة
     for(let i=0; i<items.length; i++){
-      var wrap = items[i];
-      var frontData = wrap.dataset.front || "";
-      var backData = wrap.dataset.back || "";
-
-      if(frontData.startsWith("data:image")) {
-        const fRef = sRef(FB.storage, `citizens_docs/${cur.card}_p${i}_f.jpg`);
-        await uploadString(fRef, frontData, 'data_url');
-        newPersons[i].front = await getDownloadURL(fRef);
+      if(newPersons[i].front.indexOf("data:image")===0){
+        newPersons[i].front = await upImg(sec,cur,i,"f",newPersons[i].front);
       }
-      if(backData.startsWith("data:image")) {
-        const bRef = sRef(FB.storage, `citizens_docs/${cur.card}_p${i}_b.jpg`);
-        await uploadString(bRef, backData, 'data_url');
-        newPersons[i].back = await getDownloadURL(bRef);
+      if(newPersons[i].back.indexOf("data:image")===0){
+        newPersons[i].back = await upImg(sec,cur,i,"b",newPersons[i].back);
       }
     }
 
@@ -656,13 +639,13 @@ $("saveIds").onclick = async function(){
       show(cur.id, from);
       var tm = $("tm");
       tm.style.color = "var(--acc)";
-      tm.textContent = "تم رفع وحفظ الهويات سحابياً وبأمان تام ✓";
+      tm.textContent = "تم رفع الهويات إلى السحابة وحفظ روابطها ✓";
     } else {
       cur.persons = oldPersons;
       btn.disabled = false;
       btn.textContent = "حفظ الهويات";
       msg.style.color = "var(--bad)";
-      msg.textContent = lastStorageError || "حدث خطأ أثناء الحفظ السحابي.";
+      msg.textContent = lastStorageError || "حدث خطأ أثناء الحفظ.";
     }
   }catch(err){
     btn.disabled = false;
@@ -738,7 +721,7 @@ function renderDebt(){
 $("debtb").onclick=openDebt;
 var stock={},IT=[["طحين",9,"كغم"],["رز",3,"كغم"],["سكر",1,"كغم"],["بقوليات",1,"كغم"],["زيت",1,"علبة"],["معجون",1,"علبة"]];
 function loadStock(){try{var r=localStorage.getItem(KEY+"-stock");stock=r?JSON.parse(r):{}}catch(e){stock={}}if(!stock||typeof stock!=="object")stock={}}
-function storeStock(){try{localStorage.setItem(KEY+"-stock",JSON.stringify(stock));push();return true}catch(e){return false}}
+function storeStock(){try{localStorage.setItem(KEY+"-stock",JSON.stringify(stock))}catch(e){}push();return true}
 function entAt(x,m){var v=x.ent!=null?x.ent:x.fam,t=T(x);if(t)for(var i=m;i>=0;i--){var f=t[i]&&t[i][7];if(f!==undefined&&f!==null&&f!==""){v=f;break}}return v}
 function openStock(){view("stock");var s=$("sm");if(!s.options.length)MN.forEach(function(m,i){var o=document.createElement("option");o.value=i;o.textContent="الشهر "+m;s.appendChild(o)});renderStock()}
 function renderStock(){
@@ -795,8 +778,10 @@ function digits(s){return nz(s).replace(/\D/g,"")}
 async function keyOf(sec,name,card){var b=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(sec+"|"+digits(card)+"|"+compact(name).slice(0,8)));return Array.from(new Uint8Array(b)).map(function(x){return x.toString(16).padStart(2,"0")}).join("")}
 /*PURE1-END*/
 /*PURE2-START*/
-function docJson(f){var o={id:f.id,name:f.name,card:String(f.card),fam:f.fam,persons:f.persons||[]};if(f.nc)o.nc=f.nc;if(f.ent!=null)o.ent=f.ent;if(f.blk!=null)o.blk=f.blk;if(f.ys){var cy=latestT(f.ys);if(cy)o.tj=JSON.stringify(cy);o.ty=JSON.stringify(f.ys)}return JSON.stringify(o)}
-function rawJson(x){var o={id:x.id,name:x.name,card:String(x.card),fam:x.fam,persons:x.persons||[]};if(x.nc)o.nc=x.nc;if(x.ent!=null)o.ent=x.ent;if(x.blk!=null)o.blk=x.blk;if(x.tj)o.tj=x.tj;if(x.ty)o.ty=x.ty;return JSON.stringify(o)}
+/* أي صورة base64 لا تُرسل إلى Firestore أبداً (حد المستند 1MB)؛ يتم رفعها قبل ذلك إلى Storage في flush */
+function cleanPersons(ps){return (ps||[]).map(function(p){p=p||{};return{name:p.name||"",front:String(p.front||"").indexOf("data:")===0?"":(p.front||""),back:String(p.back||"").indexOf("data:")===0?"":(p.back||"")}})}
+function docJson(f){var o={id:f.id,name:f.name,card:String(f.card),fam:f.fam,persons:cleanPersons(f.persons)};if(f.nc)o.nc=f.nc;if(f.ent!=null)o.ent=f.ent;if(f.blk!=null)o.blk=f.blk;if(f.ys){var cy=latestT(f.ys);if(cy)o.tj=JSON.stringify(cy);o.ty=JSON.stringify(f.ys)}return JSON.stringify(o)}
+function rawJson(x){var o={id:x.id,name:x.name,card:String(x.card),fam:x.fam,persons:cleanPersons(x.persons)};if(x.nc)o.nc=x.nc;if(x.ent!=null)o.ent=x.ent;if(x.blk!=null)o.blk=x.blk;if(x.tj)o.tj=x.tj;if(x.ty)o.ty=x.ty;return JSON.stringify(o)}
 function latestT(ys){var k=Object.keys(ys).sort().reverse();for(var i=0;i<k.length;i++){var t=ys[k[i]];if(Array.isArray(t)&&t.some(function(r){return r&&(r.slice(0,7).some(function(v){return v})||(r[7]!==null&&r[7]!==undefined))}))return t}return null}
 function computeOps(cur,sy,allowEmpty){var ops=[],n=Object.keys(cur).length;Object.keys(cur).forEach(function(k){if(sy[k]!==cur[k])ops.push(["set",k,cur[k]])});if(n>0||allowEmpty)Object.keys(sy).forEach(function(k){if(!(k in cur))ops.push(["del",k])});return ops}
 function newArrivals(prev,cur){var r=[];Object.keys(cur).forEach(function(j){if(cur[j]>0&&!(prev[j]>0))r.push(+j)});return r}
@@ -811,10 +796,24 @@ async function sendNews(s_,m,arr,st){
     await Promise.all(arr.map(function(j){return FB.setDoc(FB.doc(FB.db,"news",s_+"_"+(YEAR===LEG?"":YEAR+"_")+m+"_"+j),newsDoc(s_,m,HD[j],Date.now()))}));
     st.style.color="var(--acc)";st.textContent="تم الحفظ، وأُرسل إشعار للمواطنين: "+arr.map(function(j){return HD[j]}).join("، ")
   }catch(e){st.style.color="var(--bad)";st.textContent="تم الحفظ لكن تعذر إرسال الإشعار. تأكد من تحديث قواعد Firestore."}}
+/* ترحيل الصور القديمة (base64 المحفوظة محلياً) إلى السحابة تلقائياً قبل المزامنة */
+async function migrateImages(s,D){
+  var changed=false;
+  for(var a=0;a<D.length;a++){
+    var f=D[a],ps=f.persons||[];
+    for(var i=0;i<ps.length;i++){
+      var p=ps[i];if(!p)continue;
+      if(String(p.front||"").indexOf("data:image")===0){p.front=await upImg(s,f,i,"f",p.front);changed=true}
+      if(String(p.back||"").indexOf("data:image")===0){p.back=await upImg(s,f,i,"b",p.back);changed=true}
+    }
+  }
+  if(changed&&s===sec){try{localStorage.setItem(KEY,JSON.stringify(data))}catch(e){}}
+  return changed}
 async function flush(){
   pend=false;var s=sec,D=data,ST=stock;
   if(!FB||!FB.auth.currentUser){setSync(false,"غير مسجّل الدخول ⚠");return}
   try{
+    await migrateImages(s,D);
     var keys=await Promise.all(D.map(function(f){return keyOf(s,f.name,f.card)})),cur={};
     D.forEach(function(f,i){cur[keys[i]]=docJson(f)});
     var sy=synced[s]||(synced[s]={}),ops=computeOps(cur,sy,wipeOK);
@@ -826,7 +825,7 @@ async function flush(){
     var sj=JSON.stringify(ST);
     if(stSynced[s]!==sj){await FB.setDoc(FB.doc(FB.db,"meta","stock_"+s),{sj:sj});stSynced[s]=sj}
     wipeOK=false;setSync(true)
-  }catch(e){setSync(false,"تعذر المزامنة (تأكد من الاتصال أو حجم الصور) ⚠")}}
+  }catch(e){setSync(false,"تعذر المزامنة (تأكد من الاتصال وقواعد Storage) ⚠")}}
 async function pull(s){
   if(!FB||!FB.auth.currentUser){setSync(false,"غير مسجّل الدخول ⚠");return}
   try{
@@ -841,6 +840,14 @@ async function pull(s){
     if(arr.length){
       clearTimeout(pt);pend=false;
       arr.sort(function(a,b){return a.name.localeCompare(b.name,"ar")});
+      /* حماية الصور المحلية القديمة: إذا كانت السحابة تفتقد صورة موجودة محلياً نحتفظ بها ليتم رفعها تلقائياً */
+      var loc={};data.forEach(function(x){loc[x.id]=x});
+      arr.forEach(function(o){var l=loc[o.id];if(!l||!l.persons)return;
+        l.persons.forEach(function(lp,i){if(!lp)return;
+          var op=o.persons[i]||(o.persons[i]={name:lp.name||"",front:"",back:""});
+          if(!op.front&&lp.front){op.front=lp.front;need=true}
+          if(!op.back&&lp.back){op.back=lp.back;need=true}
+          if(!op.name&&lp.name)op.name=lp.name})});
       data=arr;stock=JSON.parse(sj);
       try{localStorage.setItem(KEY,JSON.stringify(data));localStorage.setItem(KEY+"-stock",JSON.stringify(stock))}catch(e){}
       setSync(true);if(need)push();
